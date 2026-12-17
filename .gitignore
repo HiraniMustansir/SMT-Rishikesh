@@ -1,0 +1,15 @@
+node_modules
+dist
+.env*
+!.env.example
+*.private.*
+*.pdf
+*.csv
+.demo*
+test-results
+playwright-report
+*.jks
+*.keystore
+*.apk
+*.idsig
+android/build/

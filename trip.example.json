@@ -1,0 +1,6 @@
+{
+  "names": ["Arjun", "Kabir", "Rohan"],
+  "dates": ["2027-01-28", "2027-02-04"],
+  "trains": ["19019 · BDTS HW EXP", "22918 · HW BDTS SF EXP"],
+  "fares": [780860, 528860]
+}

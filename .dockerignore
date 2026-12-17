@@ -1,0 +1,10 @@
+*
+!package*.json
+!server.ts
+!migrate.ts
+!migration.sql
+!supabase.sql
+!src/
+src/*
+!src/domain.ts
+!src/view.ts
