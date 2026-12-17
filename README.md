@@ -1,19 +1,34 @@
 # Detour for Android · Rishikesh & Beyond
 
-[Download the signed Android APK](./Detour.apk) · [Build the app](#build-and-test) · [Set up live sync](#shared-backend)
+**[Download Detour v1.7 for Android](https://raw.githubusercontent.com/HiraniMustansir/SMT-Rishikesh/5c29fbee520c084b91c96ac6d7ffddd8271147d3/Detour.apk)** · [Verify the APK](./SHA256SUMS) · [Build the app](#build-and-test) · [Set up live sync](#shared-backend)
 
-Detour is a three-person trip journal with separate read-only access for invited viewers. The Android app packages the React interface, artwork, fonts and offline storage in an Android WebView with native file picking, export and print actions. The production server only provides the API. The installed app opens without a browser.
+Detour helps three travellers plan their Rishikesh trip, vote on itineraries, split expenses and settle balances. Invited viewers can follow the approved plan, daily changes and updates. Both roles use the same Android app.
+
+**What changed in v1.7**
+
+Activation and password sign-in now open the trip directly. If you already activated your account, use your email and password. Each setup code works only once.
 
 ## Install and sign in
 
-1. Download `Detour.apk` from this repository using **Download raw file**, or transfer the file directly. A private repository requires GitHub access for downloads. No GitHub account is needed to install a file shared directly.
-2. Use Android 8 or later with an up-to-date Android System WebView. Open the APK from Downloads. If prompted, allow that app to install the APK and turn the permission off afterwards. Updates must be signed with the same key.
-3. The signed release is already connected to the trip's Supabase project. Open **Detour → Crew login** or **Viewer login**. For the first login, enter your own email as your account identifier, the one-time code for your role, and a unique password of at least ten characters. Select **Activate account**. Subsequent logins need only your email and password. On a new phone choose **Already registered? Sign in**.
-4. Use **Crew demo** or **Viewer demo** to explore fictional data on this phone. In the crew demo tap the avatar stack and scroll down to switch profiles, simulate a date, preview the viewer screen, or reset. Reset permanently removes demo changes. Demo changes never sync to real accounts.
+1. Download the signed APK above on a phone running Android 8 or later with an up-to-date Android System WebView. Open it from **Downloads**. If prompted, allow installation from that app, then turn the permission off afterwards.
+2. For an existing installation, choose **Update** to keep your local data. Leave the existing app installed.
+3. Open **Detour** and choose **Crew login** or **Viewer login**. The app is already connected to the shared Supabase project.
+
+| Account | How to get in |
+| --- | --- |
+| First time | Enter your email, the private code for your role and a unique password of at least ten characters. Tap **Activate account**. |
+| Already registered or moving to a new phone | Choose **Already registered? Sign in** if the setup form appears. Enter your email and password, then tap **Sign in**. |
+| Exploring the app | Choose **Crew demo** or **Viewer demo** to try fictional data stored only on this phone. |
+
+If a code appears used after you tapped **Activate account**, try signing in with the password you chose. If you never activated and the invitation has expired, ask the owner for a fresh code. Crew and viewer invitations expire after 24 hours.
+
+In **Crew demo**, tap the avatar stack and scroll down to switch profiles, simulate a date, preview the viewer screen or reset. Reset permanently removes demo changes.
 
 Package `app.detour.journal`, version 1.7, code 8. Check the download with `sha256sum -c SHA256SUMS` from this directory.
 
 ## Shared backend
+
+The Android app bundles the React interface, artwork, fonts and offline storage in an Android WebView with native file picking, export and print actions.
 
 The APK calls one Supabase Edge Function. Everything required to display the interface is bundled with the app. There is no extra server address to type and no separate Node hosting required. One project serves one private trip. The rest of this section is for maintainers deploying a new instance or updating this one.
 
