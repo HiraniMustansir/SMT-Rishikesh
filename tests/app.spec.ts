@@ -158,3 +158,34 @@ test('viewer layout excludes all editing and ledger controls', async ({ page: p 
   await expect(button(p, 'Money')).toHaveCount(0)
   await expect(button(p, 'Add')).toHaveCount(0)
 })
+
+for (const setup of [true, false])
+  test(
+    (setup ? 'activation' : 'password login') + ' opens trip without navigation',
+    async ({ page: p }) => {
+      const url = 'http://127.0.0.1:4181'
+      await p.route('**/api/config', (r) => r.fulfill({ json: { url, key: 'test' } }))
+      await p.route('**/api/activate', (r) => r.fulfill({ json: { ok: true } }))
+      await p.route('**/auth/v1/token*', (r) =>
+        r.fulfill({
+          json: {
+            access_token: '1',
+            token_type: 'bearer',
+            expires_in: 3600,
+            refresh_token: 'test',
+            user: { id: 'test-crew' },
+          },
+        }),
+      )
+      let navigations = 0
+      p.on('framenavigated', () => navigations++)
+      await p.goto('/')
+      if (!setup) await button(p, 'Already registered? Sign in').click()
+      await p.getByLabel('Email address').fill('test@example.com')
+      if (setup) await p.getByLabel('One-time setup code').fill('example-code-123456789')
+      await p.locator('input[type=password]').fill('test-password')
+      await button(p, setup ? 'Activate account' : 'Sign in').click()
+      await expect(p.getByText('Rishikesh & Beyond')).toBeVisible()
+      expect(navigations).toBe(1)
+    },
+  )

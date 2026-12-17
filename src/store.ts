@@ -227,12 +227,6 @@ export async function boot(redraw: () => void) {
       if (!config.url) throw Error('Connect to load configuration')
       client = createClient(config.url, config.key)
       const session = (await client.auth.getSession()).data.session
-      if (!session) {
-        status = 'Sign in'
-        render()
-        return
-      }
-      account = session.user.id
       client.auth.onAuthStateChange((event) => {
         if (event === 'SIGNED_OUT') {
           account = ''
@@ -243,45 +237,70 @@ export async function boot(redraw: () => void) {
           render()
         }
       })
+      if (!session) {
+        status = 'Sign in'
+        render()
+        return
+      }
+      account = session.user.id
     }
-    key = account
-    const stored = await cache.get(key)
-    if (stored && (!navigator.onLine || config.demo)) {
-      base = stored.base
-      queue = stored.queue
-      last = stored.last
-      status = 'Ready'
-      await persist()
-    }
-    if (stored && !config.demo && navigator.onLine) {
-      base = stored.base
-      queue = stored.queue
-      last = stored.last
-    }
-    await refresh()
-    if (!online && base.trip && status === 'Loading') {
-      status = 'Ready'
-      await persist()
-    }
-    window.addEventListener('online', refresh)
-    window.addEventListener('offline', () => {
-      online = embedded
-      render()
-    })
-    if (!embedded) window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) void refresh()
-    })
-    if (!embedded)
-      setInterval(
-        () => {
-          if (!document.hidden && status === 'Ready') void refresh()
-        },
-        config.demo ? 2000 : 20000,
-      )
+    await openTrip(account)
   } catch (e) {
     problem(e)
   }
+}
+let listening = false
+export async function openTrip(userId: string) {
+  status = 'Loading'
+  error = ''
+  render()
+  while (busy) await new Promise((r) => setTimeout(r, 40))
+  if (key && key !== userId) {
+    data = base = {}
+    queue = []
+    last = ''
+    await client?.removeAllChannels()
+    channel = undefined
+  }
+  account = userId
+  key = account
+  const stored = await cache.get(key)
+  if (stored && (!navigator.onLine || config.demo)) {
+    base = stored.base
+    queue = stored.queue
+    last = stored.last
+    status = 'Ready'
+    await persist()
+  }
+  if (stored && !config.demo && navigator.onLine) {
+    base = stored.base
+    queue = stored.queue
+    last = stored.last
+  }
+  await refresh()
+  if (!online && base.trip && status === 'Loading') {
+    status = 'Ready'
+    await persist()
+  }
+  if (!data.trip && status === 'Loading' && !error) problem('Connect to load your trip.')
+  if (listening) return
+  listening = true
+  window.addEventListener('online', refresh)
+  window.addEventListener('offline', () => {
+    online = embedded
+    render()
+  })
+  if (!embedded) window.addEventListener('focus', refresh)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void refresh()
+  })
+  if (!embedded)
+    setInterval(
+      () => {
+        if (!document.hidden && status === 'Ready') void refresh()
+      },
+      config.demo ? 2000 : 20000,
+    )
 }
 export async function verify() {
   if (android) return !!(await cache.get(key))

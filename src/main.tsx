@@ -186,14 +186,23 @@ function Auth() {
                     if (setup) {
                       if (d.password.length < 10)
                         throw Error('Choose a password with at least 10 characters.')
-                      await st.api('activate', {
-                        role,
-                        email,
-                        password: d.password,
-                        code: d.code.trim(),
-                      })
+                      try {
+                        await st.api('activate', {
+                          role,
+                          email,
+                          password: d.password,
+                          code: d.code.trim(),
+                        })
+                      } catch (err) {
+                        if (err instanceof Error && err.message.startsWith('Invalid, expired'))
+                          throw Error(
+                            'Check the code and login type. Already activated? Tap “Already registered? Sign in” below and use your password.',
+                          )
+                        throw err
+                      }
+                      localStorage.detourActivated = 'yes'
                     }
-                    const { error } = await st.client!.auth.signInWithPassword({
+                    const { data, error } = await st.client!.auth.signInWithPassword({
                       email,
                       password: d.password,
                     })
@@ -202,7 +211,7 @@ function Auth() {
                       throw error
                     }
                     localStorage.detourActivated = 'yes'
-                    location.reload()
+                    await st.openTrip(data.user.id)
                   }}
                 >
                   {(d: Row, set: any) => (

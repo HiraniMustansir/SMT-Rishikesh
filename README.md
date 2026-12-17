@@ -11,7 +11,7 @@ Detour is a three-person trip journal with separate read-only access for invited
 3. The signed release is already connected to the trip's Supabase project. Open **Detour → Crew login** or **Viewer login**. For the first login, enter your own email as your account identifier, the one-time code for your role, and a unique password of at least ten characters. Select **Activate account**. Subsequent logins need only your email and password. On a new phone choose **Already registered? Sign in**.
 4. Use **Crew demo** or **Viewer demo** to explore fictional data on this phone. In the crew demo tap the avatar stack and scroll down to switch profiles, simulate a date, preview the viewer screen, or reset. Reset permanently removes demo changes. Demo changes never sync to real accounts.
 
-Package `app.detour.journal`, version 1.6, code 7. Check the download with `sha256sum -c SHA256SUMS` from this directory.
+Package `app.detour.journal`, version 1.7, code 8. Check the download with `sha256sum -c SHA256SUMS` from this directory.
 
 ## Shared backend
 
