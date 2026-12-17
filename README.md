@@ -4,51 +4,58 @@
 
 Detour is a three-person trip journal with separate read-only access for invited viewers. The Android app packages the React interface, artwork, fonts and offline storage in an Android WebView with native file picking, export and print actions. The production server only provides the API. The installed app opens without a browser.
 
-## Install
+## Install and sign in
 
-1. Download `Detour.apk` from this repository using **Download raw file** or transfer the signed file directly. A private repository requires GitHub access for downloads. No account on GitHub is needed to install a file shared directly.
-2. Use Android 8 or later with an up-to-date Android System WebView. Open the file from Downloads. If prompted, grant the installing app permission to install this APK and turn that permission off afterwards.
-3. Open **Detour**. Choose **Crew view** or **Viewer view** under **Try the demo** to explore locally. Demo data is fictional, stored on this phone and isolated from live accounts. In the crew demo tap the avatar stack and scroll down to switch users, simulate a date, preview the viewer screen, or reset. Reset permanently removes demo changes.
-4. For real use, follow the shared backend setup once. Choose **Crew login** or **Viewer login**, enter the same trusted HTTPS API address on each device and verify your own email code. Your server address is saved on the phone. Use a personal device. Sign out before changing servers.
+1. Download `Detour.apk` from this repository using **Download raw file**, or transfer the file directly. A private repository requires GitHub access for downloads. No GitHub account is needed to install a file shared directly.
+2. Use Android 8 or later with an up-to-date Android System WebView. Open the APK from Downloads. If prompted, allow that app to install the APK and turn the permission off afterwards. Updates must be signed with the same key.
+3. The signed release is already connected to the trip's Supabase project. Open **Detour → Crew login** or **Viewer login**. For the first login, enter your own email as your account identifier, the one-time code for your role, and a unique password of at least ten characters. Select **Activate account**. Subsequent logins need only your email and password. On a new phone choose **Already registered? Sign in**.
+4. Use **Crew demo** or **Viewer demo** to explore fictional data on this phone. In the crew demo tap the avatar stack and scroll down to switch profiles, simulate a date, preview the viewer screen, or reset. Reset permanently removes demo changes. Demo changes never sync to real accounts.
 
-Current package is `app.detour.journal`, version 1.4, code 5. Check the download with `sha256sum -c SHA256SUMS` from this directory.
+Package `app.detour.journal`, version 1.6, code 7. Check the download with `sha256sum -c SHA256SUMS` from this directory.
 
 ## Shared backend
 
-A single deployment serves one private trip. The API needs a dedicated Supabase project, a PostgreSQL connection with certificate verification, Supabase Auth, Storage and Realtime. The APK includes no API deployment, traveller names from the private import, private documents, server keys or signing material.
+The APK calls one Supabase Edge Function. Everything required to display the interface is bundled with the app. There is no extra server address to type and no separate Node hosting required. One project serves one private trip. The rest of this section is for maintainers deploying a new instance or updating this one.
 
-### Owner setup
+### Supabase deployment
 
-1. In a new Supabase project enable email OTP sign-in. Use a numeric code in the sign-in email template with `{{ .Token }}`. Allow email sign-ups for invitees, configure a mail provider that delivers to their addresses and test delivery. Account creation alone grants no trip access.
-2. On a private Node 22 host check out this repository, run `npm ci --legacy-peer-deps`, copy `.env.example` to `.env` and put the actual credentials in the host's secret store or private environment file. Keep the database password URL-encoded. Use the project's Postgres connection or session pooler with a role able to run both migrations. If a private CA is needed, supply its certificate via `NODE_EXTRA_CA_CERTS`. Keep TLS verification enabled.
-3. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (public client key), `SUPABASE_SERVICE_ROLE_KEY` (server only), `DATABASE_URL`, `OWNER_EMAIL`, `TRIP_FILE` and `PORT`. Set `NODE_ENV=production`. Leave `DEMO` and `TEST_GUESTS` unset.
-4. Create `TRIP_FILE` as a private UTF-8 JSON file using `trip.example.json` as the format. Use the exact slot order from the private brief. Slot 0 is the payer of both pre-trip fares, slot 1 is the owner, and slot 2 receives the first extra paisa on the return fare. Use an absolute path, restrict access to the API user and keep it out of Git. The file seeds a trip once. Changing it later will not correct existing entries.
-5. From the project directory run `npm run migrate` and then `npm start`. The migrations run transactionally, install the private schema and validation triggers, create a private 5 MB Storage bucket named `detour`, and publish change signals via `public.detour_changes`. Keep the detour schema out of exposed schemas. Check that there are no broad storage policies on the project granting other users access to the bucket.
-6. Run the API as an always-on service behind HTTPS on a dedicated hostname. Forward requests at the origin root to port 4173, allow OPTIONS and 5 MB uploads, preserve Authorization and Origin, and disable request body, credential and signed URL logging. Verify `curl --fail https://YOUR-HOST/api/config` returns the expected project URL and public key. There should be no demo flag. API credentials are never placed in the Android bundle.
+Use Node 22 and the Supabase CLI (tested with 3.6.0). From the repository run `npm ci --legacy-peer-deps` and `supabase login`. Keep private trip data and passwords out of the repository and shell history. Use a new dedicated project, with no broad access policies for Storage. For a new project change `LIVE` in `android/MainActivity.java` to the new Edge Function URL and rebuild.
 
-Alternatively, build the included API container with Docker. Supply an environment file readable only by the operator and mount the private trip file so the container's node user can read it. Run these from the repository on the deployment host after preparing those secrets.
+Prepare the import in a private directory outside the checkout. Retain the slot order from the private brief. Slot 0 pays both train fares, slot 1 owns the trip, and slot 2 is first in the return fare rounding order. Amounts in the import are integer paise.
 
 ```sh
-docker build -t detour-api .
-docker run --rm --env-file .env detour-api npm run migrate
-docker run -d --restart unless-stopped --name detour-api \
-  --env-file .env -e TRIP_FILE=/run/secrets/trip.json -e PORT=4173 \
-  --mount "type=bind,src=$HOME/.config/detour/trip.private.json,dst=/run/secrets/trip.json,readonly" \
-  -p 127.0.0.1:4173:4173 detour-api
+umask 077
+mkdir -p "$HOME/.config/detour"
+cp -n trip.example.json "$HOME/.config/detour/trip.private.json"
+# Edit the private copy before the first deployment.
+export REF='your-project-ref'
+export DETOUR_OWNER='owner@example.org'
+node provision.mjs
 ```
 
-Point the HTTPS reverse proxy at `127.0.0.1:4173`. For example, a Caddy site can use the following configuration after replacing the hostname and pointing its DNS at the host.
+`provision.mjs` creates an owner code if absent and writes its hash, the base64 trip import and owner email into `~/.config/detour/edge.private.env`. Protect both files. The initial owner code is consumed when the single trip is created. Updating the import does not change existing data.
 
+```sh
+(printf 'begin;\n'; cat migration.sql supabase.sql; printf 'commit;\n') > "$HOME/.config/detour/schema.sql"
+supabase db query --remote="$REF" --file "$HOME/.config/detour/schema.sql" --yes
+supabase config diff --remote="$REF"
+# Review that public sign-up will be disabled.
+supabase config push --remote="$REF" --yes
+supabase secrets set --remote="$REF" --env-file "$HOME/.config/detour/edge.private.env" --yes
+node stage.mjs
+supabase functions deploy detour --remote="$REF" --no-verify-jwt --use-api --yes
+curl --fail "https://$REF.supabase.co/functions/v1/detour/api/health"
 ```
-detour.example.org {
-    reverse_proxy 127.0.0.1:4173
-}
-```
+
+Expect `{"ready":true}`. For subsequent function updates, rerun `node stage.mjs` and the function deployment command. The staging script copies the same backend, domain and viewer modules used by local tests. Keep `detour` out of exposed schemas. The function handles authentication internally because initial activation has no user token. Only config, health, CORS preflight and code-gated activation are available without a session. Data operations require a Supabase-verified account and trip authorization. Never bundle secret or service role keys. No SMTP service is required. Email is a login identifier, and access relies on the private code, not verification of mailbox ownership.
+
+The included Node API and Dockerfile are optional for self-hosting. Set the variables from `.env.example`, with the absolute private import path, the same activation hash as above, the public and private keys, and a certificate-verified Postgres URL. Use `npm run migrate`, then `NODE_ENV=production npm start` behind HTTPS on port 4173. To build the alternative image run `docker build -t detour-api .`. Supply the environment and mount the import read-only where the node user can read it. Point `LIVE` to the API origin without a trailing slash and rebuild. No Node server is used by this release.
 
 ### Crew and viewer checklist
 
-- Sign in with the owner email, select **Create trip as owner**, then tap the avatars to invite each remaining crew slot separately. Share codes manually through a private channel. Codes expire after 24 hours and are consumed atomically. To recover a non-owner account, revoke its slot and re-invite the same person. This preserves their ledger identity and private records. Recover the owner through the original Supabase account.
-- To invite a viewer, open **Trip settings → Manage viewers** as the owner, label the viewer and generate a one-time code. Share the server address and code privately. Each viewer verifies their own email, selects **Viewer login** and claims that code. Use **Revoke** to cancel an invitation or remove access. No viewer gets a crew slot.
+- The owner activates first through **Crew login** with the private owner email and owner setup code. The app initializes the three slots and train expenses on the first successful activation. Tap the avatar stack, scroll to the access controls and invite each remaining crew slot separately. Share the codes manually through a private channel. Each expires after 24 hours and is consumed atomically. A new invite for a vacant slot replaces any previous code.
+- Open **Trip settings → Manage viewers** as the owner. Label the viewer, generate a one-time code and share that code privately. The recipient chooses **Viewer login**. The owner can revoke access or cancel a pending invitation. No viewer occupies a crew slot.
+- If an existing account needs a new slot assignment, revoke the old assignment and issue a new code. The recipient signs in with their existing password, then uses the invitation. Reassignment preserves that slot's ledger, draft and packing list. Only reassign it to the same traveller. For forgotten passwords an authorized project administrator must verify identity and reset the password via Supabase Auth administration. There is no automatic email recovery in this version.
 - Viewers receive only the trip title, dates, approved stop titles, locations and times, schedule changes and approval updates. Keep private details out of viewer-visible titles, locations and activated backup text. All money, proposals, personal lists, documents, contact records and editing remain crew-only. Revocation takes effect at the server immediately and clears the local snapshot on the next membership check. A disconnected device can still show previously cached information until it reconnects.
 - Check the two pre-trip transport charges of ₹7,808.60 and ₹5,288.60 on 17 Dec 2026. Total ₹13,097.20. Both other members owe ₹4,365.73 before repayments. The suggested group budget leaves ₹46,902.80. Use the transaction detail to review paid amounts, shares and correction history.
 - Assign the Baroda traveller in **Boarding check**. Confirm the return exit separately. Only mark the arrangement resolved with confirmation, source, affected passengers and time. The original ticket boarding stays visible. No railway reservation is changed.
@@ -69,7 +76,7 @@ CHROME=/usr/bin/google-chrome npm run e2e
 npm run dev
 ```
 
-The harness runs at `http://127.0.0.1:4173`. Stop it with Ctrl+C. Playwright starts its own server on 4181. Run `node inspect.mjs` or `node preview.mjs` with the harness running for local visual checks. Tests exercise rounding, refunds, settlements, connection calculations, immutable approvals, database constraints, read isolation, viewer invitations, offline replay, keyboard navigation and four viewport widths. The schema test uses a fresh PGlite database with local stand-ins for Supabase roles, Auth and Storage. It cannot establish hosted delivery, storage permissions or WebSocket connectivity.
+The harness runs at `http://127.0.0.1:4173`. Stop it with Ctrl+C. Playwright starts its own server on 4181. Run `node inspect.mjs` or `node preview.mjs` with the harness running for local visual checks. Tests exercise rounding, refunds, settlements, connection calculations, immutable approvals, database constraints, read isolation, viewer invitations, offline replay, keyboard navigation and four viewport widths. The schema test uses a fresh PGlite database with local stand-ins for Supabase roles, Auth and Storage. It cannot establish hosted sign-in, storage permissions or WebSocket connectivity.
 
 ### Signed Android build
 

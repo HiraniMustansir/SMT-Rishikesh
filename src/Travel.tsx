@@ -100,11 +100,6 @@ export function travel(u: UI, k: string, x: Row = {}) {
         >
           <small>All times IST. Review the group plan after timing changes.</small>
         </Form>
-        {android && (
-          <button className="primary wide" onClick={() => (location.href = 'detour://connect')}>
-            Connect your crew
-          </button>
-        )}
         {st.config.demo ? (
           <>
             <h3>Demo controls</h3>

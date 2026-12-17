@@ -32,7 +32,7 @@ export async function api(action: string, d: any = {}) {
   const r = await fetch(endpoint + '/api/' + action, {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer ' + token,
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
       'Content-Type': d instanceof File ? d.type : 'application/json',
     },
     body: d instanceof File ? d : JSON.stringify(d),
@@ -133,10 +133,30 @@ export async function retry(d?: Row, discard = false) {
   await persist()
   await refresh()
 }
+async function drain() {
+  while (busy) await new Promise((r) => setTimeout(r, 40))
+  if (
+    !account ||
+    !online ||
+    !navigator.onLine ||
+    !queue.length ||
+    queue[0].failed ||
+    status !== 'Ready'
+  )
+    return
+  busy = true
+  try {
+    await flush()
+  } finally {
+    busy = false
+    render()
+  }
+}
 export async function send(k: string, d: Row = {}, rev?: number) {
   if (data.viewer) throw Error('Read-only access')
   const op = { id: crypto.randomUUID(), trip: data.trip, slot: data.i, k, d, base: rev, at: ist() }
   const allowed = offlineKinds.includes(k) && !(k === 'expense' && d.id)
+  if (!allowed && queue.length && online && navigator.onLine && !config.demo) await drain()
   if ((!online || (!embedded && !navigator.onLine) || queue.length) && !allowed)
     throw Error('Connect and sync pending changes first')
   const copy = structuredClone(data)
@@ -144,6 +164,10 @@ export async function send(k: string, d: Row = {}, rev?: number) {
   if (allowed) {
     queue.push(op)
     await persist()
+    if (!config.demo) {
+      void drain().catch(problem)
+      return op.id
+    }
   }
   while (busy) await new Promise((r) => setTimeout(r, 40))
   if ((!embedded && !navigator.onLine) || !online) {
@@ -179,13 +203,15 @@ export async function logout() {
   } finally {
     // Remove persisted auth even when the server is unreachable.
     for (const k of Object.keys(localStorage)) if (k.startsWith('sb-')) localStorage.removeItem(k)
-    location.reload()
+    if (android) location.href = 'detour://welcome'
+    else location.reload()
   }
 }
 export async function boot(redraw: () => void) {
   render = redraw
   try {
     if (embedded) config = { demo: true }
+    else if (android && localStorage.detour) config = JSON.parse(localStorage.detour)
     else
       try {
         config = await (await fetch(endpoint + '/api/config')).json()

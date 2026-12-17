@@ -200,11 +200,6 @@ export function Viewer() {
           Back to login options
         </button>
       )}
-      {android && (
-        <button className="last" onClick={() => (location.href = 'detour://connect')}>
-          Connect your crew
-        </button>
-      )}
     </main>
   )
 }

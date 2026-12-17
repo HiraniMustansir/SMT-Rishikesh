@@ -1,0 +1,8 @@
+project_id = "detour"
+[functions.detour]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/detour/index.ts"
+
+[auth]
+enable_signup = false

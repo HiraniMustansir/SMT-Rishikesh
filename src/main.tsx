@@ -58,10 +58,9 @@ const tabs = ['Home', 'Plans', 'Add', 'Money', 'Crew'],
 const quick = ['Expense', 'Idea', 'Plan stop', 'Contact', 'Task'],
   quickIcons = [Receipt, Lightbulb, MapPinned, ContactRound, ListChecks]
 function Welcome() {
-  const [role, select] = useState('')
-  const dismiss = () => {
-    select('')
-    st.problem('')
+  const select = (role: string) => {
+    localStorage.removeItem('preview')
+    location.href = 'detour://join?role=' + role
   }
   function enter(slot: string) {
     sessionStorage.slot = slot
@@ -80,7 +79,7 @@ function Welcome() {
         <img src="/postmark.svg" className="postmark" alt="" />
         <small className="eyebrow">Rishikesh &amp; Beyond</small>
         <h1>Join the trip</h1>
-        <p>Choose how you’re travelling with us.</p>
+        <p>Choose your place on the trip.</p>
         <Line
           icon={
             <i>
@@ -102,50 +101,31 @@ function Welcome() {
           Viewer login<small>Follow the route and daily updates</small>
         </Line>
         <div className="demorow">
-          <span>Try the demo</span>
+          <span>Explore offline</span>
         </div>
         <div className="duo">
           <button onClick={() => enter('1')}>
-            Crew view
+            Crew demo
             <ArrowUpRight />
           </button>
           <button onClick={() => enter('viewer')}>
-            Viewer view
+            Viewer demo
             <ArrowUpRight />
           </button>
         </div>
       </div>
-      {role && (
-        <Modal title={role + ' login'} close={dismiss}>
-          <p>
-            {role === 'Crew'
-              ? 'Enter the server address for your group.'
-              : 'Use the address your trip owner shared with you.'}{' '}
-            You’ll verify your email next.
-          </p>
-          <Form
-            label="Continue"
-            fields={[['server', 'Trip server address', 'text', true]]}
-            submit={(d: Row) => {
-              const value = d.server.trim()
-              if (!/^(https:\/\/)?[a-z0-9.-]+(:\d+)?\/?$/i.test(value))
-                throw Error('Enter an HTTPS address without a path.')
-              const url = new URL(value.startsWith('https://') ? value : 'https://' + value)
-              location.href = 'detour://join?role=' + role + '&host=' + encodeURIComponent(url.host)
-            }}
-          >
-            <small>Use a trusted HTTPS server. Your phone will remember it.</small>
-          </Form>
-        </Modal>
-      )}
     </main>
   )
 }
 function Auth() {
-  const [email, set] = useState(''),
-    [role, choose] = useState(
-      sessionStorage.role || new URLSearchParams(location.search).get('role') || 'Crew',
-    )
+  const role = new URLSearchParams(location.search).get('role') === 'Viewer' ? 'Viewer' : 'Crew'
+  const [setup, select] = useState(!localStorage.detourActivated)
+  const [passwordVisible, toggle] = useState(false)
+  const goBack = () => {
+    location.href = 'detour://welcome'
+  }
+  const join = st.status === 'Join'
+  const loading = st.status === 'Loading' || st.status === 'Signing out'
   return (
     <main className="login">
       <section>
@@ -155,69 +135,139 @@ function Auth() {
             Detour
           </div>
         </div>
-        {android && (
-          <button onClick={() => (location.href = 'detour://connect')}>Server settings</button>
-        )}
-        <p>{st.error || st.status}</p>
-        {st.error && <button onClick={() => location.reload()}>Retry</button>}
-        {['Sign in', 'Join'].includes(st.status) && (
-          <div className="tabs">
-            {['Crew', 'Viewer'].map((r) => (
-              <button
-                disabled={!!email}
-                aria-pressed={role === r}
-                key={r}
-                onClick={() => {
-                  sessionStorage.role = r
-                  choose(r)
-                }}
-              >
-                {r} login
-              </button>
-            ))}
+        <div className="bar">
+          <button className="backLogin" onClick={goBack}>
+            <ArrowLeft />
+            Back
+          </button>
+          <small className="badge">{role} login</small>
+        </div>
+        {loading ? (
+          <div className="empty">
+            {st.error || 'Opening your trip…'}
+            {st.error && <button onClick={() => location.reload()}>Retry</button>}
           </div>
-        )}
-        {st.status === 'Sign in' && (
-          <Form
-            key={email}
-            fields={
-              email
-                ? [['token', 'Email code', 'text', true]]
-                : [['email', 'Email address', 'email', true]]
-            }
-            label={email ? 'Verify code' : 'Send code'}
-            submit={async (d: Row) => {
-              const auth = st.client!.auth
-              const { error } = email
-                ? await auth.verifyOtp({ email, token: d.token, type: 'email' })
-                : await auth.signInWithOtp({ email: d.email })
-              if (error) throw error
-              if (email) location.reload()
-              else set(d.email)
-            }}
-          />
-        )}
-        {st.status === 'Join' && (
+        ) : (
           <>
-            <Form
-              fields={[['code', 'Invitation code', 'text', true]]}
-              submit={async (d: Row) => {
-                await st.api(role === 'Viewer' ? 'claimViewer' : 'claim', d)
-                await st.refresh()
-              }}
-              label={role === 'Viewer' ? 'Join as viewer' : 'Join crew'}
-            />
-            {role === 'Crew' && (
-              <button
-                onClick={act(async () => {
-                  await st.api('create')
-                  await st.refresh()
-                })}
-              >
-                Create trip as owner
-              </button>
+            <h2>{join ? 'Connect to a trip' : setup ? 'Set up your account' : 'Welcome back'}</h2>
+            <p>
+              {join
+                ? 'Ask the owner for a new invitation.'
+                : setup
+                  ? 'Enter your one-time code and choose a password.'
+                  : 'Sign in to your shared journal.'}
+            </p>
+            {st.error && (
+              <p role="alert" className="warn">
+                {st.error}
+              </p>
             )}
-            <button onClick={st.logout}>Sign out</button>
+            {join ? (
+              <>
+                <Form
+                  fields={[['code', 'Invitation code', 'text', true]]}
+                  submit={async (d: Row) => {
+                    await st.api(role === 'Viewer' ? 'claimViewer' : 'claim', {
+                      code: d.code.trim(),
+                    })
+                    await st.refresh()
+                  }}
+                  label="Use invitation"
+                />
+                <button onClick={st.logout}>Sign out</button>
+              </>
+            ) : (
+              <>
+                <Form
+                  key={String(setup)}
+                  label={setup ? 'Activate account' : 'Sign in'}
+                  submit={async (d: Row) => {
+                    const email = d.email.trim().toLowerCase()
+                    if (setup) {
+                      if (d.password.length < 10)
+                        throw Error('Choose a password with at least 10 characters.')
+                      await st.api('activate', {
+                        role,
+                        email,
+                        password: d.password,
+                        code: d.code.trim(),
+                      })
+                    }
+                    const { error } = await st.client!.auth.signInWithPassword({
+                      email,
+                      password: d.password,
+                    })
+                    if (error) {
+                      if (setup) select(false)
+                      throw error
+                    }
+                    localStorage.detourActivated = 'yes'
+                    location.reload()
+                  }}
+                >
+                  {(d: Row, set: any) => (
+                    <div className="loginFields">
+                      <label>
+                        Email address
+                        <input
+                          required
+                          autoCapitalize="none"
+                          autoComplete="username"
+                          type="email"
+                          value={d.email || ''}
+                          onChange={(e) => set('email', e.target.value)}
+                        />
+                      </label>
+                      {setup && (
+                        <label>
+                          One-time setup code
+                          <input
+                            required
+                            type="text"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            autoComplete="off"
+                            value={d.code || ''}
+                            onChange={(e) => set('code', e.target.value)}
+                          />
+                        </label>
+                      )}
+                      <label>
+                        Password
+                        <div className="password">
+                          <input
+                            required
+                            type={passwordVisible ? 'text' : 'password'}
+                            autoComplete={setup ? 'new-password' : 'current-password'}
+                            placeholder={setup ? 'At least 10 characters' : ''}
+                            value={d.password || ''}
+                            onChange={(e) => set('password', e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            aria-pressed={passwordVisible}
+                            aria-label="Show password"
+                            onClick={() => toggle(!passwordVisible)}
+                          >
+                            {passwordVisible ? 'Hide' : 'Show'}
+                          </button>
+                        </div>
+                      </label>
+                    </div>
+                  )}
+                </Form>
+                <button
+                  className="wide"
+                  onClick={() => {
+                    select(!setup)
+                    toggle(false)
+                    st.problem('')
+                  }}
+                >
+                  {setup ? 'Already registered? Sign in' : 'First time? Use a setup code'}
+                </button>
+              </>
+            )}
           </>
         )}
       </section>
@@ -753,9 +803,15 @@ function App() {
         {tab === 'Money' && <Money u={u} />}
         {tab === 'Crew' && <Crew u={u} />}
         {tab === 'Trip wallet' && <WalletPage u={u} />}
-        {android && (
-          <button className="last" onClick={() => (location.href = 'detour://connect')}>
-            {embedded ? 'Local demo · Connect your crew' : 'Server settings'}
+        {android && embedded && (
+          <button
+            className="last"
+            onClick={() => {
+              localStorage.removeItem('preview')
+              location.reload()
+            }}
+          >
+            Demo · Back to login
           </button>
         )}
         <button className="last" onClick={() => pending(u)}>

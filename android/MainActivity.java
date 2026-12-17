@@ -13,6 +13,7 @@ import java.io.*;
 
 public class MainActivity extends Activity {
   private static final String DEMO="https://appassets.androidplatform.net";
+  private static final String LIVE="https://wiqjseaewsfbximpyufh.supabase.co/functions/v1/detour";
   private WebView web;
   private String origin;
   private byte[] download;
@@ -92,15 +93,11 @@ public class MainActivity extends Activity {
         Uri u=request.getUrl();String target=u.toString();
         if(target.startsWith("https://appassets.androidplatform.net/"))return false;
         if("detour".equals(u.getScheme())&&"join".equals(u.getHost())&&DEMO.equals(origin)){
-          String host=u.getQueryParameter("host");
-          if(host==null||!host.matches("[a-zA-Z0-9.-]+(:[0-9]+)?"))return true;
-          String url="https://"+host;
-          prefs.edit().putString("role","Viewer".equals(u.getQueryParameter("role"))?"Viewer":"Crew")
-            .putString("origin",url).apply();
-          launch(url);
+          prefs.edit().putString("role","Viewer".equals(u.getQueryParameter("role"))?"Viewer":"Crew").putString("origin",LIVE).apply();
+          launch(LIVE);
           return true;
         }
-        if(target.equals("detour://connect")){settings();return true;}
+        if(target.equals("detour://welcome")){prefs.edit().clear().apply();launch(DEMO);return true;}
         if(target.equals("detour://print")){
           ((PrintManager)getSystemService(PRINT_SERVICE)).print("Detour",web.createPrintDocumentAdapter("Detour"),null);return true;
         }
@@ -113,25 +110,13 @@ public class MainActivity extends Activity {
     web.setDownloadListener((url,ua,cd,mime,size)->{
       if(url.startsWith("https://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));
     });
-    launch(prefs.getString("origin",DEMO));
+    launch(LIVE.equals(prefs.getString("origin",DEMO))?LIVE:DEMO);
   }
   void launch(String url){
     origin=url;
     if(DEMO.equals(url)){web.loadUrl(DEMO+"/");return;}
     String id=java.util.UUID.nameUUIDFromBytes(url.getBytes()).toString();
     web.loadUrl("https://"+id+".androidplatform.net/?role="+prefs.getString("role","Crew")+"#"+Uri.encode(url));
-  }
-  void settings(){
-    EditText input=new EditText(this);
-    input.setHint("https://your-server.example");
-    if(!DEMO.equals(origin))input.setText(origin);
-    new AlertDialog.Builder(this).setTitle("Connect your crew").setMessage("Use the same trusted HTTPS server on all three phones. Demo data stays on this phone. Sign out before switching servers.").setView(input)
-      .setPositiveButton("Connect",(d,i)->{
-        Uri u=Uri.parse(input.getText().toString().trim());
-        if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||!u.getEncodedAuthority().matches("[a-zA-Z0-9.-]+(:[0-9]+)?")){Toast.makeText(this,"Enter an HTTPS address",Toast.LENGTH_LONG).show();return;}
-        String url="https://"+u.getEncodedAuthority();
-        prefs.edit().putString("origin",url).apply();launch(url);
-      }).setNeutralButton("Local demo",(d,i)->{prefs.edit().clear().apply();launch(DEMO);}).setNegativeButton("Cancel",null).show();
   }
   protected void onActivityResult(int req,int result,Intent data){
     if(req==11&&download!=null){
@@ -142,6 +127,6 @@ public class MainActivity extends Activity {
     if(req==10&&picker!=null){picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));picker=null;}
   }
   public void onBackPressed(){
-    web.evaluateJavascript("(function(){let d=document.querySelector('dialog[open]');if(d){d.querySelector('button').click();return true}let b=document.querySelector('nav button[aria-label=Home]');if(b&&!b.hasAttribute('aria-current')){b.click();return true}return false})()",r->{if(!"true".equals(r))moveTaskToBack(true);});
+    web.evaluateJavascript("(function(){let d=document.querySelector('dialog[open]');if(d){d.querySelector('button').click();return true}let back=document.querySelector('.backLogin');if(back){back.click();return true}let b=document.querySelector('nav button[aria-label=Home]');if(b&&!b.hasAttribute('aria-current')){b.click();return true}return false})()",r->{if(!"true".equals(r))moveTaskToBack(true);});
   }
 }

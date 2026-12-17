@@ -2609,3 +2609,64 @@ footer button {
     font-size: 12px;
   }
 }
+.login .authart {
+  height: clamp(133px, 23dvh, 210px);
+  background-position: 50% 35%;
+  margin-bottom: 8px;
+}
+.login .authart .mobilelogo {
+  font-size: 24px;
+}
+.login .authart .mobilelogo img {
+  width: 32px;
+}
+.login h2 {
+  font-size: 26px;
+  margin-top: 12px;
+}
+.login p {
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+.loginFields {
+  display: grid;
+  gap: 10px;
+}
+.login form footer {
+  padding-bottom: 3px;
+}
+.login .password {
+  position: relative;
+}
+.password input {
+  padding-right: 60px;
+}
+.password button {
+  position: absolute;
+  right: 6px;
+  top: 1px;
+  font-size: 13px;
+}
+.login .bar .backLogin {
+  padding: 0;
+}
+.login .badge {
+  background: #e6efe4;
+}
+.login > section > .wide {
+  font-size: 14px;
+}
+@media (max-height: 575px) {
+  .login .authart {
+    display: none;
+  }
+  .login {
+    margin: 10px auto;
+  }
+  .loginFields {
+    gap: 5px;
+  }
+  .login h2 {
+    font-size: 22px;
+  }
+}
